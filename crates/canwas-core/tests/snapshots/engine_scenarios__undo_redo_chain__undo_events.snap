@@ -1,0 +1,7 @@
+---
+source: crates/canwas-core/tests/engine_scenarios.rs
+expression: undo_summary
+---
+- kind: NodeRemoved
+  node_id: 02000000-0000-0000-0000-000000000000
+  edge_id: ~

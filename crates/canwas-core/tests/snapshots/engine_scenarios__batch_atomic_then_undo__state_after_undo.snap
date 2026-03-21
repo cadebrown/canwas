@@ -1,0 +1,10 @@
+---
+source: crates/canwas-core/tests/engine_scenarios.rs
+expression: state_after_undo
+---
+node_count: 0
+edge_count: 0
+selection_nodes: 0
+selection_edges: 0
+can_undo: false
+can_redo: true

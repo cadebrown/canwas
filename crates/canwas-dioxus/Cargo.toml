@@ -1,0 +1,12 @@
+[package]
+name = "canwas-dioxus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Dioxus components for the canwas infinite canvas engine"
+
+[dependencies]
+canwas-core = { workspace = true }
+dioxus = { workspace = true, features = ["web"] }
+glam = { workspace = true }

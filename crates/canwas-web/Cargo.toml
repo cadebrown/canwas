@@ -1,0 +1,50 @@
+[package]
+name = "canwas-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Web integration for the canwas infinite canvas — WebGPU renderer, browser events, WASM entry point"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+canwas-core = { workspace = true }
+canwas-renderer = { workspace = true }
+glam = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+wgpu = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlCanvasElement",
+    "HtmlDivElement",
+    "HtmlImageElement",
+    "CssStyleDeclaration",
+    "MouseEvent",
+    "WheelEvent",
+    "KeyboardEvent",
+    "PointerEvent",
+    "EventTarget",
+    "AddEventListenerOptions",
+    "GpuCanvasContext",
+    "DomRect",
+    "NodeList",
+    "SvgElement",
+    "SvgsvgElement",
+    "SvgEllipseElement",
+    "SvgLineElement",
+] }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+log = { workspace = true }
+console_log = { workspace = true }
+console_error_panic_hook = { workspace = true }
+bytemuck = { workspace = true }

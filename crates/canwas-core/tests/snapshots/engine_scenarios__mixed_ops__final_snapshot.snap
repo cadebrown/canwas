@@ -1,0 +1,98 @@
+---
+source: crates/canwas-core/tests/engine_scenarios.rs
+expression: snapshot
+---
+nodes:
+  - id: 01000000-0000-0000-0000-000000000000
+    label: node-1
+    transform:
+      position:
+        - 10
+        - 20
+      rotation: 0
+      scale:
+        - 1
+        - 1
+    content:
+      type: Rect
+      width: 100
+      height: 60
+      corner_radius: 0
+    style:
+      fill:
+        color:
+          r: 1
+          g: 1
+          b: 1
+          a: 1
+      stroke:
+        color:
+          r: 0
+          g: 0
+          b: 0
+          a: 1
+        width: 1
+        line_cap: Butt
+        line_join: Miter
+        dash_pattern: ~
+      opacity: 1
+    z_index: 0
+    visible: true
+    locked: false
+    parent: ~
+    children: []
+  - id: 02000000-0000-0000-0000-000000000000
+    label: node-2
+    transform:
+      position:
+        - 200
+        - 20
+      rotation: 0
+      scale:
+        - 1
+        - 1
+    content:
+      type: Rect
+      width: 80
+      height: 50
+      corner_radius: 0
+    style:
+      fill:
+        color:
+          r: 1
+          g: 1
+          b: 1
+          a: 1
+      stroke:
+        color:
+          r: 0
+          g: 0
+          b: 0
+          a: 1
+        width: 1
+        line_cap: Butt
+        line_join: Miter
+        dash_pattern: ~
+      opacity: 1
+    z_index: 0
+    visible: true
+    locked: false
+    parent: ~
+    children: []
+edges:
+  - id: 01000000-0000-0000-0000-000000000000
+    from: 01000000-0000-0000-0000-000000000000
+    to: 02000000-0000-0000-0000-000000000000
+    label: ~
+    stroke:
+      color:
+        r: 0
+        g: 0
+        b: 0
+        a: 1
+      width: 1
+      line_cap: Butt
+      line_join: Miter
+      dash_pattern: ~
+    edge_type: Arrow
+    routing: Direct

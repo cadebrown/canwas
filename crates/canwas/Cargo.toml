@@ -1,0 +1,15 @@
+[package]
+name = "canwas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The complete infinite canvas toolkit for Rust"
+
+[features]
+default = ["renderer"]
+renderer = ["dep:canwas-renderer"]
+
+[dependencies]
+canwas-core = { workspace = true }
+canwas-renderer = { workspace = true, optional = true }

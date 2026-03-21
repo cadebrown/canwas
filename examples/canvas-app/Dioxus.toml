@@ -1,0 +1,10 @@
+[application]
+name = "canvas-app"
+default_platform = "web"
+out_dir = "dist"
+
+[web.app]
+title = "canwas — canvas demo"
+
+[web.watcher]
+watch_path = ["src"]

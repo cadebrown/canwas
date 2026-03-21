@@ -1,0 +1,10 @@
+[application]
+name = "smokecheck"
+default_platform = "web"
+out_dir = "dist"
+
+[web.app]
+title = "Smokecheck"
+
+[web.watcher]
+watch_path = ["src"]

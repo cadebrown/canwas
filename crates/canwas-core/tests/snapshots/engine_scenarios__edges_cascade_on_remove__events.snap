@@ -1,0 +1,19 @@
+---
+source: crates/canwas-core/tests/engine_scenarios.rs
+expression: summary
+---
+- kind: NodeInserted
+  node_id: 01000000-0000-0000-0000-000000000000
+  edge_id: ~
+- kind: NodeInserted
+  node_id: 02000000-0000-0000-0000-000000000000
+  edge_id: ~
+- kind: EdgeInserted
+  node_id: ~
+  edge_id: 01000000-0000-0000-0000-000000000000
+- kind: NodeRemoved
+  node_id: 01000000-0000-0000-0000-000000000000
+  edge_id: ~
+- kind: EdgeRemoved
+  node_id: ~
+  edge_id: 01000000-0000-0000-0000-000000000000

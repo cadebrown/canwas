@@ -1,0 +1,18 @@
+[package]
+name = "canwas-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "CLI tool for the canwas infinite canvas"
+
+[[bin]]
+name = "canwas"
+path = "src/main.rs"
+
+[dependencies]
+canwas-core = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

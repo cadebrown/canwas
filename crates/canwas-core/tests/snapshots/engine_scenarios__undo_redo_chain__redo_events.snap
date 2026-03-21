@@ -1,0 +1,7 @@
+---
+source: crates/canwas-core/tests/engine_scenarios.rs
+expression: redo_summary
+---
+- kind: NodeInserted
+  node_id: 02000000-0000-0000-0000-000000000000
+  edge_id: ~

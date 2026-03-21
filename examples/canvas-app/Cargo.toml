@@ -1,0 +1,12 @@
+[package]
+name = "canvas-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+canwas-core = { workspace = true }
+canwas-dioxus = { workspace = true }
+dioxus = { workspace = true, features = ["web"] }
+glam = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Performance"] }
+tracing-wasm = "0.2"

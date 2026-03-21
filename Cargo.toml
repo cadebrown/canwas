@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/canwas-core",
+    "crates/canwas-renderer",
+    "crates/canwas",
+    "crates/canwas-cli",
+    "crates/canwas-dioxus",
+    "examples/smokecheck",
+    "examples/canvas-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.85"
+repository = "https://github.com/canwas/canwas"
+description = "An infinite canvas engine for Rust"
+
+[workspace.dependencies]
+# Internal crates
+canwas-core = { path = "crates/canwas-core" }
+canwas-renderer = { path = "crates/canwas-renderer" }
+canwas-dioxus = { path = "crates/canwas-dioxus" }
+
+# UI framework
+dioxus = "0.7"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Math
+glam = { version = "0.29", features = ["serde"] }
+
+# Spatial indexing
+rstar = "0.12"
+
+# IDs
+uuid = { version = "1", features = ["v4", "serde", "js"] }
+
+# Error handling
+thiserror = "2"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Testing
+insta = { version = "1", features = ["yaml"] }
+
+# Web / WASM
+wgpu = "28"
+web-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+log = "0.4"
+console_log = "1"
+console_error_panic_hook = "0.1"
+bytemuck = { version = "1", features = ["derive"] }
+
+# Utilities
+smallvec = { version = "1", features = ["serde"] }
