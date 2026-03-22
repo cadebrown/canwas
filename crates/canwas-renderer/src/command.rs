@@ -2,6 +2,13 @@
 //!
 //! The engine produces a `Vec<RenderCommand>` per frame; each backend
 //! translates these into API-specific draw calls.
+//!
+//! All coordinates are in **world space** — node positions after
+//! [`canwas_core::transform::Transform2D`], independent of the camera.
+//!
+//! The **camera** (`canwas_core::viewport::Viewport`: pan, zoom, `screen_size`) is applied only
+//! in each backend’s `begin_frame` (e.g. `Viewport::world_to_clip_column_major3` for WebGL).
+//! Do not bake viewport offsets into `RenderCommand` geometry.
 
 use canwas_core::color::Color;
 use canwas_core::style::{Fill, Stroke};
@@ -24,6 +31,7 @@ pub enum RenderCommand {
         max: Vec2,
     },
     ClearClip,
+
     DrawRect {
         min: Vec2,
         max: Vec2,
@@ -42,6 +50,13 @@ pub enum RenderCommand {
         to: Vec2,
         stroke: Stroke,
     },
+    DrawCubicBezier {
+        from: Vec2,
+        ctrl1: Vec2,
+        ctrl2: Vec2,
+        to: Vec2,
+        stroke: Stroke,
+    },
     DrawPath {
         points: Vec<Vec2>,
         closed: bool,
@@ -54,6 +69,7 @@ pub enum RenderCommand {
         font_size: f32,
         font_family: String,
         color: Color,
+        align: TextAlign,
     },
     DrawImage {
         min: Vec2,
@@ -66,4 +82,30 @@ pub enum RenderCommand {
         radius: f32,
         color: Color,
     },
+    /// Efficient grid rendering — the backend iterates grid points internally.
+    DrawGrid {
+        spacing: f32,
+        world_min: Vec2,
+        world_max: Vec2,
+        dot_radius: f32,
+        color: Color,
+    },
+    /// Origin marker dot (rendered larger than grid dots).
+    DrawOriginMarker {
+        radius: f32,
+        color: Color,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
+}
+
+impl Default for TextAlign {
+    fn default() -> Self {
+        Self::Left
+    }
 }

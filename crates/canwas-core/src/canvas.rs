@@ -72,10 +72,13 @@ impl Selection {
 pub struct Canvas {
     nodes: HashMap<NodeId, Node>,
     edges: HashMap<EdgeId, Edge>,
+    adjacency: HashMap<NodeId, Vec<EdgeId>>,
     spatial_index: SpatialIndex,
     selection: Selection,
     undo_stack: Vec<Command>,
     redo_stack: Vec<Command>,
+    /// Bumps on every successful `apply` / `undo` / `redo` — cheap dirty flag for render loops.
+    content_epoch: u64,
 }
 
 impl Canvas {
@@ -83,11 +86,21 @@ impl Canvas {
         Self {
             nodes: HashMap::new(),
             edges: HashMap::new(),
+            adjacency: HashMap::new(),
             spatial_index: SpatialIndex::new(),
             selection: Selection::default(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            content_epoch: 0,
         }
+    }
+
+    /// Monotonic counter incremented whenever graph data changes (`apply` / `undo` / `redo`).
+    ///
+    /// Use this to skip redundant renders when the viewport is unchanged.
+    #[must_use]
+    pub fn content_epoch(&self) -> u64 {
+        self.content_epoch
     }
 
     // ── Queries ──────────────────────────────────────────────────────────
@@ -120,6 +133,11 @@ impl Canvas {
         &self.selection
     }
 
+    /// Edge IDs connected to a node (O(1) lookup via adjacency map).
+    pub fn edges_for_node(&self, id: NodeId) -> &[EdgeId] {
+        self.adjacency.get(&id).map(|v| v.as_slice()).unwrap_or(&[])
+    }
+
     /// All visible nodes in the given viewport, via spatial index.
     pub fn query_viewport(&self, viewport: &Viewport) -> Vec<&Node> {
         let (min, max) = viewport.world_bounds();
@@ -131,14 +149,38 @@ impl Canvas {
             .collect()
     }
 
+    /// Edges with at least one visible endpoint, deduplicated.
+    ///
+    /// Uses the adjacency index to avoid scanning all edges. O(V_visible + E_visible).
+    pub fn visible_edges(&self, viewport: &Viewport) -> Vec<&Edge> {
+        let visible_ids: HashSet<NodeId> =
+            self.query_viewport(viewport).iter().map(|n| n.id).collect();
+
+        let mut seen = HashSet::new();
+        let mut result = Vec::new();
+        for &node_id in &visible_ids {
+            for &edge_id in self.edges_for_node(node_id) {
+                if seen.insert(edge_id) {
+                    if let Some(edge) = self.edges.get(&edge_id) {
+                        result.push(edge);
+                    }
+                }
+            }
+        }
+        result
+    }
+
     /// Hit-test at a world-space point, sorted by z-index (top first).
+    ///
+    /// Uses the spatial index as a broad phase, then [`Node::hit_contains_world`] for
+    /// accurate geometry (ellipses, lines, paths, rounded rects, etc.).
     pub fn hit_test(&self, world_point: Vec2) -> Vec<&Node> {
         let mut hits: Vec<&Node> = self
             .spatial_index
             .query_point(world_point)
             .iter()
             .filter_map(|id| self.nodes.get(id))
-            .filter(|node| node.visible)
+            .filter(|node| node.visible && node.hit_contains_world(world_point))
             .collect();
         hits.sort_by(|a, b| b.z_index.cmp(&a.z_index));
         hits
@@ -155,6 +197,7 @@ impl Canvas {
         let (inverse, events) = self.apply_inner(&command)?;
         self.undo_stack.push(inverse);
         self.redo_stack.clear();
+        self.content_epoch = self.content_epoch.wrapping_add(1);
         Ok(events)
     }
 
@@ -163,6 +206,7 @@ impl Canvas {
         let command = self.undo_stack.pop().ok_or(CanvasError::NothingToUndo)?;
         let (inverse, events) = self.apply_inner(&command)?;
         self.redo_stack.push(inverse);
+        self.content_epoch = self.content_epoch.wrapping_add(1);
         Ok(events)
     }
 
@@ -171,6 +215,7 @@ impl Canvas {
         let command = self.redo_stack.pop().ok_or(CanvasError::NothingToRedo)?;
         let (inverse, events) = self.apply_inner(&command)?;
         self.undo_stack.push(inverse);
+        self.content_epoch = self.content_epoch.wrapping_add(1);
         Ok(events)
     }
 
@@ -190,7 +235,7 @@ impl Canvas {
                     return Err(CanvasError::DuplicateNode(node.id));
                 }
                 let id = node.id;
-                let (min, max) = node.world_bounds();
+                let (min, max) = node.spatial_envelope();
 
                 self.nodes.insert(id, node.clone());
                 self.spatial_index.insert(id, min, max);
@@ -248,7 +293,7 @@ impl Canvas {
                 let old_transform = node.transform;
                 node.transform = *transform;
 
-                let (min, max) = node.world_bounds();
+                let (min, max) = node.spatial_envelope();
                 self.spatial_index.update(*id, min, max);
 
                 Ok((
@@ -269,7 +314,7 @@ impl Canvas {
                 let old_content = node.content.clone();
                 node.content = content.clone();
 
-                let (min, max) = node.world_bounds();
+                let (min, max) = node.spatial_envelope();
                 self.spatial_index.update(*id, min, max);
 
                 Ok((
@@ -427,6 +472,8 @@ impl Canvas {
                 }
 
                 let id = edge.id;
+                self.adjacency.entry(edge.from).or_default().push(id);
+                self.adjacency.entry(edge.to).or_default().push(id);
                 self.edges.insert(id, edge.clone());
 
                 Ok((Command::RemoveEdge { id }, vec![Event::EdgeInserted { id }]))
@@ -438,6 +485,13 @@ impl Canvas {
                     .remove(id)
                     .ok_or(CanvasError::EdgeNotFound(*id))?;
                 self.selection.edges.remove(id);
+
+                if let Some(v) = self.adjacency.get_mut(&edge.from) {
+                    v.retain(|&e| e != *id);
+                }
+                if let Some(v) = self.adjacency.get_mut(&edge.to) {
+                    v.retain(|&e| e != *id);
+                }
 
                 Ok((
                     Command::InsertEdge { edge },
@@ -531,6 +585,7 @@ impl Canvas {
     pub fn restore(&mut self, snapshot: CanvasSnapshot) {
         self.nodes.clear();
         self.edges.clear();
+        self.adjacency.clear();
         self.spatial_index = SpatialIndex::new();
         self.selection.clear();
         self.undo_stack.clear();
@@ -538,12 +593,14 @@ impl Canvas {
 
         for node in snapshot.nodes {
             let id = node.id;
-            let (min, max) = node.world_bounds();
+            let (min, max) = node.spatial_envelope();
             self.spatial_index.insert(id, min, max);
             self.nodes.insert(id, node);
         }
 
         for edge in snapshot.edges {
+            self.adjacency.entry(edge.from).or_default().push(edge.id);
+            self.adjacency.entry(edge.to).or_default().push(edge.id);
             self.edges.insert(edge.id, edge);
         }
     }

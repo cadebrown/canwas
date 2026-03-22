@@ -48,15 +48,15 @@ pub struct Node {
 impl Node {
     /// Axis-aligned bounding box in world space as `(min, max)`.
     ///
-    /// Accounts for rotation by transforming all four corners of the local
-    /// bounding box and taking the enclosing AABB.
+    /// Uses the true local axis-aligned bounds of the content (e.g. line segment
+    /// endpoints), transforms all four corners, then takes the enclosing AABB.
     pub fn world_bounds(&self) -> (Vec2, Vec2) {
-        let half = self.content.local_half_extents();
+        let (lmin, lmax) = self.content.local_axis_bounds();
         let corners = [
-            Vec2::new(-half.x, -half.y),
-            Vec2::new(half.x, -half.y),
-            Vec2::new(half.x, half.y),
-            Vec2::new(-half.x, half.y),
+            Vec2::new(lmin.x, lmin.y),
+            Vec2::new(lmax.x, lmin.y),
+            Vec2::new(lmax.x, lmax.y),
+            Vec2::new(lmin.x, lmax.y),
         ];
 
         let mut min = Vec2::splat(f32::MAX);
@@ -69,6 +69,61 @@ impl Node {
         }
 
         (min, max)
+    }
+
+    /// Expanded world AABB for the spatial index so thin geometry (lines, strokes)
+    /// stays discoverable by point queries.
+    pub fn spatial_envelope(&self) -> (Vec2, Vec2) {
+        let (mut min, mut max) = self.world_bounds();
+        let pad = self.pick_slop_world();
+        min -= Vec2::splat(pad);
+        max += Vec2::splat(pad);
+        (min, max)
+    }
+
+    fn pick_slop_world(&self) -> f32 {
+        let sw = self.style.stroke.as_ref().map(|s| s.width).unwrap_or(1.0);
+        (sw * 0.5 + 6.0).max(6.0)
+    }
+
+    /// Precise hit test in world space (shape geometry, not just the spatial AABB).
+    pub fn hit_contains_world(&self, world: Vec2) -> bool {
+        if !self.visible {
+            return false;
+        }
+        match &self.content {
+            NodeContent::Line { start, end } => {
+                let w0 = self.transform.transform_point(*start);
+                let w1 = self.transform.transform_point(*end);
+                let sw = self.style.stroke.as_ref().map(|s| s.width).unwrap_or(1.0);
+                let tol = (sw * 0.5).max(4.0);
+                point_segment_distance_sq(world, w0, w1) <= tol * tol
+            }
+            NodeContent::Path { points, closed } => {
+                if points.len() < 2 {
+                    return false;
+                }
+                let Some(inv) = self.transform.inverse() else {
+                    return false;
+                };
+                let lp = inv.transform_point(world);
+                let sw = self.style.stroke.as_ref().map(|s| s.width).unwrap_or(1.0);
+                let tol = (sw * 0.5).max(4.0);
+                if *closed && points.len() >= 3 && point_in_polygon(lp, points.as_slice()) {
+                    return true;
+                }
+                polyline_min_distance_sq(lp, points.as_slice(), *closed) <= tol * tol
+            }
+            NodeContent::Group => false,
+            _ => {
+                let Some(inv) = self.transform.inverse() else {
+                    return false;
+                };
+                let p = inv.transform_point(world);
+                let sw = self.style.stroke.as_ref().map(|s| s.width).unwrap_or(1.0);
+                self.content.contains_local_point(p, sw)
+            }
+        }
     }
 }
 
@@ -157,21 +212,26 @@ impl NodeContent {
         }
     }
 
-    /// Half-extents in local space — used for AABB computation.
-    pub fn local_half_extents(&self) -> Vec2 {
+    /// Tight axis-aligned bounds in **local space** (before node transform).
+    pub fn local_axis_bounds(&self) -> (Vec2, Vec2) {
         match self {
             Self::Rect { width, height, .. } | Self::Frame { width, height, .. } => {
-                Vec2::new(*width / 2.0, *height / 2.0)
+                let hw = width / 2.0;
+                let hh = height / 2.0;
+                (Vec2::new(-hw, -hh), Vec2::new(hw, hh))
             }
-            Self::Ellipse { radius_x, radius_y } => Vec2::new(*radius_x, *radius_y),
+            Self::Ellipse { radius_x, radius_y } => (
+                Vec2::new(-radius_x, -radius_y),
+                Vec2::new(*radius_x, *radius_y),
+            ),
             Self::Line { start, end } => {
                 let lo = start.min(*end);
                 let hi = start.max(*end);
-                (hi - lo) / 2.0
+                (lo, hi)
             }
             Self::Path { points, .. } => {
                 if points.is_empty() {
-                    return Vec2::ZERO;
+                    return (Vec2::ZERO, Vec2::ZERO);
                 }
                 let mut lo = Vec2::splat(f32::MAX);
                 let mut hi = Vec2::splat(f32::MIN);
@@ -179,7 +239,7 @@ impl NodeContent {
                     lo = lo.min(*p);
                     hi = hi.max(*p);
                 }
-                (hi - lo) / 2.0
+                (lo, hi)
             }
             Self::Text {
                 font_size,
@@ -188,10 +248,77 @@ impl NodeContent {
                 ..
             } => {
                 let w = max_width.unwrap_or(content.len() as f32 * font_size * 0.6);
-                Vec2::new(w / 2.0, *font_size / 2.0)
+                let hw = w / 2.0;
+                let hh = font_size / 2.0;
+                (Vec2::new(-hw, -hh), Vec2::new(hw, hh))
             }
-            Self::Image { width, height, .. } => Vec2::new(*width / 2.0, *height / 2.0),
-            Self::Group => Vec2::ZERO,
+            Self::Image { width, height, .. } => {
+                let hw = width / 2.0;
+                let hh = height / 2.0;
+                (Vec2::new(-hw, -hh), Vec2::new(hw, hh))
+            }
+            Self::Group => (Vec2::ZERO, Vec2::ZERO),
+        }
+    }
+
+    /// Half-extents in local space — used for legacy helpers and sizing hints.
+    pub fn local_half_extents(&self) -> Vec2 {
+        let (lo, hi) = self.local_axis_bounds();
+        (hi - lo) / 2.0
+    }
+
+    /// Point-in-shape in local space (node origin = transform pivot).
+    pub fn contains_local_point(&self, p: Vec2, stroke_width: f32) -> bool {
+        match self {
+            Self::Rect {
+                width,
+                height,
+                corner_radius,
+            } => rounded_rect_contains(p.x, p.y, width / 2.0, height / 2.0, *corner_radius),
+            Self::Ellipse { radius_x, radius_y } => {
+                if radius_x.abs() < f32::EPSILON || radius_y.abs() < f32::EPSILON {
+                    return false;
+                }
+                let nx = p.x / radius_x;
+                let ny = p.y / radius_y;
+                nx * nx + ny * ny <= 1.0
+            }
+            Self::Line { start, end } => {
+                let tol = (stroke_width * 0.5).max(4.0);
+                point_segment_distance_sq(p, *start, *end) <= tol * tol
+            }
+            Self::Path { points, closed } => {
+                if points.len() < 2 {
+                    return false;
+                }
+                let tol = (stroke_width * 0.5).max(4.0);
+                if *closed && points.len() >= 3 && point_in_polygon(p, points.as_slice()) {
+                    return true;
+                }
+                polyline_min_distance_sq(p, points.as_slice(), *closed) <= tol * tol
+            }
+            Self::Text {
+                font_size,
+                content,
+                max_width,
+                ..
+            } => {
+                let w = max_width.unwrap_or(content.len() as f32 * font_size * 0.6);
+                let hw = w / 2.0;
+                let hh = font_size / 2.0;
+                p.x.abs() <= hw && p.y.abs() <= hh
+            }
+            Self::Image { width, height, .. } => {
+                let hw = width / 2.0;
+                let hh = height / 2.0;
+                p.x.abs() <= hw && p.y.abs() <= hh
+            }
+            Self::Frame { width, height, .. } => {
+                let hw = width / 2.0;
+                let hh = height / 2.0;
+                p.x.abs() <= hw && p.y.abs() <= hh
+            }
+            Self::Group => false,
         }
     }
 
@@ -301,6 +428,79 @@ impl NodeBuilder {
     pub fn build(self) -> Node {
         self.node
     }
+}
+
+fn point_segment_distance_sq(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let ab = b - a;
+    let ap = p - a;
+    let ab_len_sq = ab.length_squared().max(f32::EPSILON);
+    let t = (ap.dot(ab) / ab_len_sq).clamp(0.0, 1.0);
+    let closest = a + ab * t;
+    (p - closest).length_squared()
+}
+
+fn polyline_min_distance_sq(p: Vec2, points: &[Vec2], closed: bool) -> f32 {
+    if points.len() < 2 {
+        return f32::MAX;
+    }
+    let mut d = f32::MAX;
+    for i in 0..points.len() - 1 {
+        d = d.min(point_segment_distance_sq(p, points[i], points[i + 1]));
+    }
+    if closed && points.len() >= 2 {
+        d = d.min(point_segment_distance_sq(
+            p,
+            *points.last().unwrap(),
+            points[0],
+        ));
+    }
+    d
+}
+
+/// Even-odd ray cast (local space).
+fn point_in_polygon(p: Vec2, poly: &[Vec2]) -> bool {
+    let n = poly.len();
+    if n < 3 {
+        return false;
+    }
+    let mut inside = false;
+    for i in 0..n {
+        let a = poly[i];
+        let b = poly[(i + 1) % n];
+        let dy = b.y - a.y;
+        if dy.abs() < 1e-8 {
+            continue;
+        }
+        if (a.y > p.y) == (b.y > p.y) {
+            continue;
+        }
+        let x_int = a.x + (p.y - a.y) * (b.x - a.x) / dy;
+        if p.x < x_int {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// Rounded rectangle centered at origin, half-width `hw`, half-height `hh`.
+fn rounded_rect_contains(x: f32, y: f32, hw: f32, hh: f32, corner_radius: f32) -> bool {
+    let ax = x.abs();
+    let ay = y.abs();
+    if ax > hw || ay > hh {
+        return false;
+    }
+    let r = corner_radius.min(hw).min(hh).max(0.0);
+    if r < 1e-4 {
+        return true;
+    }
+    let bx = hw - r;
+    let by = hh - r;
+    if ax <= bx || ay <= by {
+        return true;
+    }
+    let dx = ax - bx;
+    let dy = ay - by;
+    dx * dx + dy * dy <= r * r
 }
 
 #[cfg(test)]

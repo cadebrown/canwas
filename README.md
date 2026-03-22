@@ -1,6 +1,10 @@
 # canwas
 
-An infinite canvas engine for Rust — data-driven, render-agnostic, built for scale.
+An infinite canvas rendering engine for Rust. canwas replaces systems like
+Excalidraw, tldraw, and Figma's canvas layer — it owns the entire rendering
+pipeline from spatial queries to pixels on screen.
+
+Data-driven. Render-agnostic. Built for scale.
 
 ## Repository structure
 
@@ -23,24 +27,21 @@ canwas/
 │   ├── canwas-renderer/       # Render trait, LOD, pipeline
 │   ├── canwas/                # Umbrella crate
 │   ├── canwas-cli/            # CLI (validate, inspect, stats)
-│   └── canwas-dioxus/         # Dioxus component library (SVG renderer)
-│       └── src/
-│           ├── lib.rs         # Crate root, re-exports
-│           └── view.rs        # CanvasView: SVG canvas, pan/zoom/drag/edit
+│   ├── canwas-dioxus/         # Dioxus `CanvasView` (Canvas2D / WebGPU / DOM)
+│   └── canwas-wgpu/           # WebGPU backend (WASM)
 └── examples/
     ├── smokecheck/            # Minimal Dioxus widget smokecheck (no canwas)
-    └── canvas-app/            # Full demo app (toolbar, info, perf panels)
-        ├── Cargo.toml
-        ├── Dioxus.toml
-        └── src/main.rs
+    ├── canvas-app/            # Minimal CanvasView debug shell — see examples/canvas-app/README.md
+    └── wgpu-pan-minimal/      # Tiny WebGPU + pan isolation harness
 ```
 
 Source lives under `crates/<name>/src/`. The engine is fully testable without any frontend.
 
 ## Goals
 
+- **Own the pipeline** — canwas is the rendering engine, not a wrapper around one. Culling, LOD, command generation, and output are all canwas code. Browser APIs are just output surfaces.
 - **Pure Rust, WASM-first** — runs natively and in the browser via WebAssembly
-- **Render-swappable** — same engine drives WebGPU, SVG, terminal, or headless backends
+- **Backend-swappable** — same engine drives Canvas 2D, WebGPU, terminal, or headless backends via `impl RenderBackend`
 - **Data & event driven** — canvas state is a pure data model mutated only through serializable commands; fully testable without a frontend
 - **Scale** — spatial indexing and LOD system designed for 1M+ objects
 - **Modular** — use the pieces you need; `canwas-core` has zero rendering dependencies
@@ -53,7 +54,8 @@ Source lives under `crates/<name>/src/`. The engine is fully testable without an
 | `canwas-renderer` | Render backend trait, command buffer, LOD policy, pipeline |
 | `canwas` | Umbrella crate re-exporting core + renderer |
 | `canwas-cli` | CLI for snapshot inspection, validation, and diagnostics |
-| `canwas-dioxus` | Dioxus component — interactive SVG canvas with pan, zoom, drag, inline text editing |
+| `canwas-dioxus` | Dioxus `CanvasView` — pan, zoom, drag, inline edit; backends: Canvas2D, WebGPU, DOM |
+| `canwas-wgpu` | WebGPU renderer for WASM (`wgpu`) |
 
 ### Future crates (planned)
 
@@ -97,9 +99,13 @@ cd examples/canvas-app
 dx serve
 ```
 
-Open `http://localhost:8080` in your browser. The app compiles to WASM and renders the
-canvas as inline SVG. You can pan (drag background), zoom (scroll wheel), drag nodes,
-double-click to edit labels inline, and use the toolbar to add shapes.
+Open the printed URL (often **http://127.0.0.1:8080**). The app compiles to WASM and draws
+via [`RenderPipeline`](crates/canwas-renderer) with default **WebGPU** on web (see
+[`BackendKind`](crates/canwas-dioxus)). The example is intentionally minimal — no toolbar —
+to avoid extra Dioxus UI work while debugging pan/zoom.
+
+More detail: [`examples/canvas-app/README.md`](examples/canvas-app/README.md). For WebGPU + pan
+**without** `CanvasView`, see **`examples/wgpu-pan-minimal`**.
 
 ## Architecture
 
@@ -116,8 +122,8 @@ User Input → Command → Canvas::apply() → State Change + Events
 
 - **Commands** are serializable, undoable mutations (`InsertNode`, `UpdateTransform`, `Batch`, etc.)
 - **Events** are notifications emitted after application (`NodeInserted`, `NodeTransformChanged`, etc.)
-- **Renderers** consume the canvas state + viewport to produce draw command buffers
-- **Backends** execute draw commands against a specific rendering API
+- **The render pipeline** (`RenderPipeline`) culls, LODs, sorts, and emits `Vec<RenderCommand>` — this is canwas's own rendering system
+- **Backends** (`impl RenderBackend`) translate commands into platform-native draw calls (Canvas 2D, WebGPU, terminal, etc.)
 
 ## Testing
 

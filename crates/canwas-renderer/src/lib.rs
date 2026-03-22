@@ -30,6 +30,6 @@ pub mod lod;
 pub mod pipeline;
 
 pub use backend::RenderBackend;
-pub use command::RenderCommand;
+pub use command::{RenderCommand, TextAlign};
 pub use lod::{LodLevel, LodPolicy};
-pub use pipeline::RenderPipeline;
+pub use pipeline::{FrameOptions, RenderPipeline};

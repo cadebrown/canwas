@@ -8,5 +8,5 @@ canwas-core = { workspace = true }
 canwas-dioxus = { workspace = true }
 dioxus = { workspace = true, features = ["web"] }
 glam = { workspace = true }
-web-sys = { workspace = true, features = ["Window", "Performance"] }
+tracing = { workspace = true }
 tracing-wasm = "0.2"

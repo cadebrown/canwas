@@ -1,6 +1,7 @@
 /target/
 
 # IDE
+.cursor/
 .idea/
 .vscode/
 *.swp

@@ -83,6 +83,29 @@ impl Viewport {
         self.center -= screen_delta / self.zoom;
     }
 
+    /// **Camera only:** column-major 3×3 affine that maps **world** `(x, y)` into WebGL clip space
+    /// `[-1, 1]²` (Y flipped so +Y is down on screen, matching CSS / Canvas2D).
+    ///
+    /// - **World space** — node geometry after [`crate::transform::Transform2D`] (what [`RenderCommand`] uses).
+    /// - **Not mixed** with node matrices here; the pipeline emits world-space coordinates and this matrix
+    ///   is the single viewport / pan-zoom transform applied in `begin_frame`.
+    ///
+    /// Pass to `uniformMatrix3fv(..., false, &arr)` (transpose `false`).
+    pub fn world_to_clip_column_major3(&self) -> [f32; 9] {
+        let z = self.zoom;
+        let cx = self.center.x;
+        let cy = self.center.y;
+        // Avoid div-by-zero / inf uniforms if layout hasn't reported a size yet.
+        let hw = (self.screen_size.x * 0.5).max(1.0);
+        let hh = (self.screen_size.y * 0.5).max(1.0);
+        let sx = z / hw;
+        let sy = -z / hh;
+        let tx = -cx * sx;
+        let ty = -cy * sy;
+        // Column-major columns: (sx,0,tx), (0,sy,ty), (0,0,1)
+        [sx, 0.0, 0.0, 0.0, sy, 0.0, tx, ty, 1.0]
+    }
+
     /// World-space distance represented by one screen pixel.
     pub fn world_units_per_pixel(&self) -> f32 {
         1.0 / self.zoom
@@ -147,6 +170,18 @@ mod tests {
         let mut vp = Viewport::new(Vec2::ZERO, 1.0, Vec2::new(800.0, 600.0));
         vp.pan(Vec2::new(100.0, 0.0));
         assert!((vp.center.x - (-100.0)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn clip_matrix_maps_camera_center_to_clip_origin() {
+        let vp = Viewport::new(Vec2::new(42.0, -17.0), 2.0, Vec2::new(800.0, 600.0));
+        let m = vp.world_to_clip_column_major3();
+        let wx = vp.center.x;
+        let wy = vp.center.y;
+        let clip_x = m[0] * wx + m[3] * wy + m[6];
+        let clip_y = m[1] * wx + m[4] * wy + m[7];
+        assert!(clip_x.abs() < 1e-4, "clip_x={clip_x}");
+        assert!(clip_y.abs() < 1e-4, "clip_y={clip_y}");
     }
 
     #[test]

@@ -1,28 +1,31 @@
 //! The render backend trait and built-in test backends.
 
+use canwas_core::viewport::Viewport;
+
 use crate::command::RenderCommand;
 
 /// A backend that can execute render commands.
 ///
-/// Implement this trait to add a new rendering target (WebGPU, SVG, terminal, etc.).
+/// Implement this trait to add a new rendering target (Canvas 2D, WebGL,
+/// WebGPU, terminal, etc.).
 ///
 /// ## Lifecycle
 ///
 /// ```text
-/// begin_frame() → execute(commands) → end_frame()
+/// begin_frame(viewport) → execute(commands) → end_frame()
 /// ```
 ///
-/// The pipeline calls these once per frame. `begin_frame` prepares the backend
-/// (e.g. clears the screen), `execute` processes the command buffer, and
-/// `end_frame` finalizes (e.g. presents the frame).
+/// The pipeline calls these once per frame. `begin_frame` receives the
+/// viewport so the backend can set up the world→screen coordinate transform.
+/// `execute` processes the command buffer (world-space coordinates).
+/// `end_frame` finalizes (e.g. presents the frame, flushes batches).
 pub trait RenderBackend {
     type Error: std::error::Error;
 
-    fn begin_frame(&mut self) -> Result<(), Self::Error>;
+    fn begin_frame(&mut self, viewport: &Viewport) -> Result<(), Self::Error>;
     fn execute(&mut self, commands: &[RenderCommand]) -> Result<(), Self::Error>;
     fn end_frame(&mut self) -> Result<(), Self::Error>;
 
-    /// Human-readable name (e.g. "WebGPU", "SVG", "TUI").
     fn name(&self) -> &str;
 }
 
@@ -36,7 +39,7 @@ pub struct NullBackend {
 impl RenderBackend for NullBackend {
     type Error = std::convert::Infallible;
 
-    fn begin_frame(&mut self) -> Result<(), Self::Error> {
+    fn begin_frame(&mut self, _viewport: &Viewport) -> Result<(), Self::Error> {
         self.frame_count += 1;
         Ok(())
     }
@@ -75,7 +78,7 @@ impl RecordingBackend {
 impl RenderBackend for RecordingBackend {
     type Error = std::convert::Infallible;
 
-    fn begin_frame(&mut self) -> Result<(), Self::Error> {
+    fn begin_frame(&mut self, _viewport: &Viewport) -> Result<(), Self::Error> {
         self.current_frame.clear();
         Ok(())
     }

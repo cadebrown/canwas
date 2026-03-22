@@ -6,8 +6,10 @@ members = [
     "crates/canwas",
     "crates/canwas-cli",
     "crates/canwas-dioxus",
+    "crates/canwas-wgpu",
     "examples/smokecheck",
     "examples/canvas-app",
+    "examples/wgpu-pan-minimal",
 ]
 
 [workspace.package]
@@ -23,6 +25,7 @@ description = "An infinite canvas engine for Rust"
 canwas-core = { path = "crates/canwas-core" }
 canwas-renderer = { path = "crates/canwas-renderer" }
 canwas-dioxus = { path = "crates/canwas-dioxus" }
+canwas-wgpu = { path = "crates/canwas-wgpu" }
 
 # UI framework
 dioxus = "0.7"
@@ -66,3 +69,9 @@ bytemuck = { version = "1", features = ["derive"] }
 
 # Utilities
 smallvec = { version = "1", features = ["serde"] }
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "s"
+codegen-units = 1

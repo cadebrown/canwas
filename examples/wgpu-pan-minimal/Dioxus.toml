@@ -1,0 +1,10 @@
+[application]
+name = "wgpu-pan-minimal"
+default_platform = "web"
+out_dir = "dist"
+
+[web.app]
+title = "wgpu pan minimal"
+
+[web.watcher]
+watch_path = ["src"]

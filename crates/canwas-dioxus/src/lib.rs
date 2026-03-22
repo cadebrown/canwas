@@ -1,32 +1,17 @@
 //! # canwas-dioxus
 //!
-//! Dioxus component for rendering a [`canwas_core::canvas::Canvas`] as an
-//! interactive SVG infinite canvas.
+//! Dioxus components for the canwas infinite canvas engine.
 //!
-//! The crate exposes a single component, [`CanvasView`], which handles
-//! pan, zoom, node selection, node dragging, and inline text editing.
-//! The parent component owns the three signal props (`canvas`, `viewport`,
-//! `selected`) so it can build toolbars, info panels, or any other chrome
-//! that reacts to canvas state.
+//! - **[`CanvasView`]** — DOM + pointer/text shell.
+//! - **[`CanvasRuntime`]** — backend lifecycle + (on WASM) the single `requestAnimationFrame` loop;
+//!   all draws go through one internal paint function (see `docs/canvas-runtime.md` in this crate).
 //!
-//! ## Quick start
-//!
-//! ```rust,no_run
-//! use canwas_dioxus::CanvasView;
-//! use canwas_core::prelude::*;
-//! use dioxus::prelude::*;
-//!
-//! fn app() -> Element {
-//!     let canvas = use_signal(Canvas::new);
-//!     let viewport = use_signal(|| Viewport::new(Vec2::ZERO, 1.0, Vec2::new(800.0, 600.0)));
-//!     let selected = use_signal(|| None);
-//!
-//!     rsx! {
-//!         CanvasView { canvas, viewport, selected }
-//!     }
-//! }
-//! ```
+//! Backends: Canvas 2D, WebGPU (`wgpu` on WASM), or HTML DOM.
 
+pub mod backend;
+mod runtime;
 mod view;
 
+pub use backend::BackendKind;
+pub use runtime::{CanvasRuntime, FrameStats};
 pub use view::CanvasView;

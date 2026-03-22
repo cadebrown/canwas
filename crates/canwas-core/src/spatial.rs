@@ -11,6 +11,8 @@
 //! The [`SpatialIndex`] is managed internally by [`Canvas`](crate::canvas::Canvas)
 //! and updated automatically when nodes are inserted, removed, or moved.
 
+use std::collections::HashMap;
+
 use crate::id::NodeId;
 use glam::Vec2;
 use rstar::{RTree, AABB};
@@ -48,37 +50,44 @@ impl PartialEq for SpatialEntry {
 /// - **Viewport culling**: find all nodes intersecting a rectangle
 /// - **Point queries**: find nodes at a specific position (hit-testing)
 /// - **Nearest neighbor**: find the closest node to a point
+///
+/// A side `HashMap<NodeId, AABB>` stores each node's envelope so that
+/// `remove()` and `update()` can skip the O(n) scan that `rstar` would
+/// otherwise require to locate an entry by ID.
 pub struct SpatialIndex {
     tree: RTree<SpatialEntry>,
+    envelopes: HashMap<NodeId, AABB<[f32; 2]>>,
 }
 
 impl SpatialIndex {
     pub fn new() -> Self {
-        Self { tree: RTree::new() }
+        Self {
+            tree: RTree::new(),
+            envelopes: HashMap::new(),
+        }
     }
 
     /// Bulk-load entries (faster than repeated individual inserts).
     pub fn from_entries(entries: Vec<SpatialEntry>) -> Self {
+        let envelopes = entries.iter().map(|e| (e.id, e.envelope)).collect();
         Self {
             tree: RTree::bulk_load(entries),
+            envelopes,
         }
     }
 
     pub fn insert(&mut self, id: NodeId, min: Vec2, max: Vec2) {
-        self.tree.insert(SpatialEntry {
-            id,
-            envelope: AABB::from_corners([min.x, min.y], [max.x, max.y]),
-        });
+        let envelope = AABB::from_corners([min.x, min.y], [max.x, max.y]);
+        self.envelopes.insert(id, envelope);
+        self.tree.insert(SpatialEntry { id, envelope });
     }
 
     /// Remove a node by ID. Returns whether it was found.
     ///
-    /// O(n) scan to locate the entry, then O(log n) tree removal.
-    /// For bulk mutations, prefer [`rebuild`](Self::rebuild).
+    /// O(1) envelope lookup + O(log n) tree removal thanks to the side map.
     pub fn remove(&mut self, id: NodeId) -> bool {
-        let entry = self.tree.iter().find(|e| e.id == id).cloned();
-        if let Some(entry) = entry {
-            self.tree.remove(&entry);
+        if let Some(envelope) = self.envelopes.remove(&id) {
+            self.tree.remove(&SpatialEntry { id, envelope });
             true
         } else {
             false
@@ -126,6 +135,7 @@ impl SpatialIndex {
 
     /// Rebuild from scratch (useful after many individual mutations).
     pub fn rebuild(&mut self, entries: Vec<SpatialEntry>) {
+        self.envelopes = entries.iter().map(|e| (e.id, e.envelope)).collect();
         self.tree = RTree::bulk_load(entries);
     }
 }
